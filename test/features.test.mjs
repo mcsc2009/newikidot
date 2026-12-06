@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { splitSqlStatements } from '../scripts/sql-split.js';
 import { clientIp } from '../app/lib/ratelimit.js';
+import { resolveDbTarget } from '../app/lib/db-target.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'newikidot-test-'));
 const dbPath = join(dir, 'test.db');
@@ -1015,6 +1016,62 @@ test('本地 SQLite：WAL、busy_timeout 与外键已启用', async () => {
 
   const foreignKeys = await one('PRAGMA foreign_keys');
   assert.equal(Number(foreignKeys.foreign_keys), 1);
+});
+
+test('数据库目标：file: 一律本地，残留令牌被忽略', () => {
+  const local = resolveDbTarget({
+    TURSO_DATABASE_URL: 'file:local.db',
+    TURSO_AUTH_TOKEN: 'stale-token',
+  });
+  assert.equal(local.mode, 'local');
+  assert.equal(local.authToken, '');
+  assert.equal(local.ignoredToken, true);
+  assert.equal(local.label, 'SQLite');
+
+  const blank = resolveDbTarget({
+    TURSO_DATABASE_URL: 'file:local.db',
+    TURSO_AUTH_TOKEN: '   ',
+  });
+  assert.equal(blank.mode, 'local');
+  assert.equal(blank.ignoredToken, false);
+
+  const remote = resolveDbTarget({
+    TURSO_DATABASE_URL: 'libsql://example.turso.io',
+    TURSO_AUTH_TOKEN: 'token',
+  });
+  assert.equal(remote.mode, 'remote');
+  assert.equal(remote.authToken, 'token');
+  assert.equal(remote.label, 'Turso / libSQL');
+
+  const d1 = resolveDbTarget({
+    D1_ACCOUNT_ID: 'account',
+    D1_DATABASE_ID: 'database',
+    D1_API_TOKEN: 'token',
+  });
+  assert.equal(d1.mode, 'd1');
+  assert.equal(d1.label, 'Cloudflare D1');
+
+  assert.throws(() => resolveDbTarget({ D1_ACCOUNT_ID: 'account' }), /D1 配置不完整/);
+});
+
+test('本地 SQLite：残留 TURSO_AUTH_TOKEN 仍会启用 WAL 与 busy_timeout', () => {
+  const dbFile = join(dir, 'stale-token.db');
+  const script = `
+    const { one } = await import('./app/lib/db.js');
+    const mode = await one('PRAGMA journal_mode');
+    const busy = await one('PRAGMA busy_timeout');
+    console.log('RESULT', mode.journal_mode, busy.timeout);
+  `;
+  const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      TURSO_DATABASE_URL: `file:${dbFile}`,
+      TURSO_AUTH_TOKEN: 'stale-token',
+    },
+    encoding: 'utf8',
+  });
+  assert.match(stdout, /RESULT wal 5000/);
 });
 
 test('迁移 SQL 切分：注释、字符串分号与触发器保持完整', () => {

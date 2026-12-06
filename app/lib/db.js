@@ -1,13 +1,8 @@
 import { createClient } from '@libsql/client';
+import { resolveDbTarget } from './db-target.js';
 
-const accountId = process.env.D1_ACCOUNT_ID;
-const databaseId = process.env.D1_DATABASE_ID;
-const apiToken = process.env.D1_API_TOKEN;
-const hasD1 = Boolean(accountId && databaseId && apiToken);
-
-if (!hasD1 && (accountId || databaseId || apiToken)) {
-  throw new Error('D1 配置不完整：需要同时设置 D1_ACCOUNT_ID、D1_DATABASE_ID、D1_API_TOKEN');
-}
+export const DB_TARGET = resolveDbTarget();
+export const DB_LABEL = DB_TARGET.label;
 
 function normalize(statement) {
   if (typeof statement === 'string') return { sql: statement, params: [] };
@@ -27,6 +22,7 @@ function toResultSet(entry) {
 }
 
 function createD1Client() {
+  const { accountId, databaseId, apiToken } = DB_TARGET.d1;
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`;
 
   async function query(payload) {
@@ -63,29 +59,32 @@ function createD1Client() {
   };
 }
 
-const url = process.env.TURSO_DATABASE_URL || 'file:local.db';
-const authToken = process.env.TURSO_AUTH_TOKEN;
-
-// D1 走 HTTP，本地 / VPS 仍用 libSQL 文件
-const client = hasD1
-  ? createD1Client()
-  : createClient(authToken ? { url, authToken } : { url });
+const client =
+  DB_TARGET.mode === 'd1'
+    ? createD1Client()
+    : createClient(
+        DB_TARGET.authToken
+          ? { url: DB_TARGET.url, authToken: DB_TARGET.authToken }
+          : { url: DB_TARGET.url }
+      );
 
 // 本地文件库：WAL 让读写不互斥，busy_timeout 避免并发写 0ms 直接报 locked。
-if (!hasD1 && !authToken && url.startsWith('file:')) {
+// 只按 URL 判断，不依赖是否存在 TURSO_AUTH_TOKEN，避免残留令牌导致静默跳过。
+if (DB_TARGET.mode === 'local') {
+  if (DB_TARGET.ignoredToken) {
+    console.warn('检测到 TURSO_AUTH_TOKEN，但当前使用本地 SQLite，已忽略该令牌。');
+  }
   try {
     await client.execute('PRAGMA journal_mode = WAL');
     await client.execute('PRAGMA busy_timeout = 5000');
     await client.execute('PRAGMA foreign_keys = ON');
   } catch (error) {
-    console.error('sqlite pragma setup failed', error);
+    console.error(`本地 SQLite 初始化失败（${DB_TARGET.url}）：${error.message}`);
+    throw error;
   }
 }
 
 export const db = client;
-
-// 页脚展示实际使用的数据库，避免把 D1 / Turso 误写成 SQLite。
-export const DB_LABEL = hasD1 ? 'Cloudflare D1' : authToken ? 'Turso / libSQL' : 'SQLite';
 
 export async function one(sql, args = []) {
   const rs = await db.execute({ sql, args });
