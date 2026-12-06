@@ -67,9 +67,22 @@ const url = process.env.TURSO_DATABASE_URL || 'file:local.db';
 const authToken = process.env.TURSO_AUTH_TOKEN;
 
 // D1 走 HTTP，本地 / VPS 仍用 libSQL 文件
-export const db = hasD1
+const client = hasD1
   ? createD1Client()
   : createClient(authToken ? { url, authToken } : { url });
+
+// 本地文件库：WAL 让读写不互斥，busy_timeout 避免并发写 0ms 直接报 locked。
+if (!hasD1 && !authToken && url.startsWith('file:')) {
+  try {
+    await client.execute('PRAGMA journal_mode = WAL');
+    await client.execute('PRAGMA busy_timeout = 5000');
+    await client.execute('PRAGMA foreign_keys = ON');
+  } catch (error) {
+    console.error('sqlite pragma setup failed', error);
+  }
+}
+
+export const db = client;
 
 // 页脚展示实际使用的数据库，避免把 D1 / Turso 误写成 SQLite。
 export const DB_LABEL = hasD1 ? 'Cloudflare D1' : authToken ? 'Turso / libSQL' : 'SQLite';

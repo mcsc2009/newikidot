@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { splitSqlStatements } from '../scripts/sql-split.js';
+import { clientIp } from '../app/lib/ratelimit.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'newikidot-test-'));
 const dbPath = join(dir, 'test.db');
@@ -958,4 +960,75 @@ test('首页：开源链接、数据库标识与日常/错误双栏日志', asyn
     assert.ok(event.created_at);
     assert.ok(!event.title.includes('@'));
   }
+});
+
+test('搜索：中文与两字词不再静默失效', async () => {
+  const zhId = await addPage(
+    site.id,
+    'zhsearch',
+    '中文搜索样例',
+    '权限 评分 部署 中文 过滤 分词器 SQLite',
+    'public',
+    editorId
+  );
+  const { syncPageFts } = await import('../app/lib/search.js');
+  await syncPageFts(zhId);
+
+  for (const query of ['权限', '评分', '部署', '中文', '过滤', '分词器']) {
+    const res = await api(`/test/_search?q=${encodeURIComponent(query)}`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('中文搜索样例'), `查询「${query}」应命中中文页面`);
+  }
+
+  const mixed = await api(`/test/_search?q=${encodeURIComponent('权限 SQLite')}`);
+  assert.ok((await mixed.text()).includes('中文搜索样例'), '中英文混合查询应同时满足');
+});
+
+test('限流：只有可信代理的转发头会被采信', () => {
+  const previous = process.env.TRUSTED_PROXY;
+  delete process.env.TRUSTED_PROXY;
+  try {
+    const ctx = (remote, headers = {}) => ({
+      env: { incoming: { socket: { remoteAddress: remote } } },
+      req: { header: (name) => headers[name] },
+    });
+
+    assert.equal(clientIp(ctx('203.0.113.7', { 'x-real-ip': '198.51.100.9' })), '203.0.113.7');
+    assert.equal(clientIp(ctx('127.0.0.1', { 'x-real-ip': '198.51.100.9' })), '198.51.100.9');
+    assert.equal(
+      clientIp(ctx('::1', { 'x-forwarded-for': '1.1.1.1, 198.51.100.9' })),
+      '198.51.100.9'
+    );
+  } finally {
+    if (previous === undefined) delete process.env.TRUSTED_PROXY;
+    else process.env.TRUSTED_PROXY = previous;
+  }
+});
+
+test('本地 SQLite：WAL、busy_timeout 与外键已启用', async () => {
+  const mode = await one('PRAGMA journal_mode');
+  assert.equal(String(mode.journal_mode).toLowerCase(), 'wal');
+
+  const timeout = await one('PRAGMA busy_timeout');
+  assert.equal(Number(timeout.timeout), 5000);
+
+  const foreignKeys = await one('PRAGMA foreign_keys');
+  assert.equal(Number(foreignKeys.foreign_keys), 1);
+});
+
+test('迁移 SQL 切分：注释、字符串分号与触发器保持完整', () => {
+  const sql = `-- 行注释; 不切
+CREATE TABLE a (v TEXT DEFAULT 'x;y');
+CREATE TRIGGER t AFTER INSERT ON a BEGIN
+  INSERT INTO a VALUES ('z;1');
+END;
+INSERT INTO a VALUES ('ok');
+`;
+  const parts = splitSqlStatements(sql);
+  assert.equal(parts.length, 3);
+  assert.match(parts[0], /^CREATE TABLE a/);
+  assert.match(parts[1], /^CREATE TRIGGER t/);
+  assert.match(parts[1], /END$/);
+  assert.equal(parts[2], "INSERT INTO a VALUES ('ok')");
 });

@@ -71,8 +71,9 @@ npm run build
 | `D1_DATABASE_ID` | 空 | D1 Database ID |
 | `D1_API_TOKEN` | 空 | Cloudflare API Token |
 | `SETUP_TTL_MINUTES` | `1440` | 注册后 TOTP 种子码的有效期（分钟） |
+| `TRUSTED_PROXY` | `127.0.0.1,::1` | 允许提供 `X-Real-IP` / `X-Forwarded-For` 的可信反代地址，逗号分隔，支持 IPv4 CIDR 与 `*` |
 
-同时设置三个 `D1_*` 时优先使用 D1；否则使用 libSQL。
+同时设置三个 `D1_*` 时优先使用 D1；否则使用 libSQL。本地文件模式会自动开启 WAL、`busy_timeout=5000` 与外键约束。
 
 ## 常用命令
 
@@ -106,7 +107,16 @@ docker run -d --name newikidot -p 3000:3000 --env-file .env newikidot
 
 ### 反向代理
 
-生产环境建议放在 Nginx / Caddy 之后，并设置 `COOKIE_SECURE=true`。域名、HTTPS 证书和反向代理配置不在本项目范围内。
+生产环境建议放在 Nginx / Caddy 之后，并设置 `COOKIE_SECURE=true`。反向代理必须**覆盖**而不是追加客户端传来的转发头，例如 Nginx：
+
+```nginx
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+同时把 `TRUSTED_PROXY` 设为反代地址（默认只信任 `127.0.0.1` 和 `::1`）。代理与源站不在同一台机器时，填代理 IP 或 CIDR，例如 `TRUSTED_PROXY=10.0.0.0/8`。`TRUSTED_PROXY=*` 只适用于源站无法被公网直连的托管平台。
+
+限流桶保存在进程内存中，多进程或多区域部署时实际阈值会按实例数放大；这类部署应把限流迁移到数据库或共享 KV，或按实例数调整阈值。
 
 ## 安全说明
 

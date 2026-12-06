@@ -2,14 +2,12 @@ import '../app/lib/load-env.js';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { db, all, one } from '../app/lib/db.js';
+import { splitSqlStatements } from './sql-split.js';
 
 const schemaPath = fileURLToPath(new URL('../app/lib/schema.sql', import.meta.url));
 
 const sql = await readFile(schemaPath, 'utf8');
-const statements = sql
-  .split(';')
-  .map((s) => s.replace(/--[^\n]*/g, '').trim())
-  .filter(Boolean);
+const statements = splitSqlStatements(sql);
 
 await db.batch(statements);
 
@@ -171,12 +169,8 @@ const existing = {
 
 for (const { table, column, sql } of alterations) {
   if (existing[table].has(column)) continue;
-  try {
-    await db.execute(sql);
-    console.log(`applied: ${sql}`);
-  } catch (error) {
-    if (!/duplicate column name/i.test(String(error))) throw error;
-  }
+  await db.execute(sql);
+  console.log(`applied: ${sql}`);
 }
 
 await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_sites_invite ON sites(invite_code)');
