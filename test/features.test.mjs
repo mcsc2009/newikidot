@@ -746,7 +746,7 @@ test('错误日志：公开聚合分类、路径转义与平台管理员原文',
   res = await api('/');
   assert.equal(res.status, 200);
   const home = await res.text();
-  assert.match(home, /运行日志/);
+  assert.match(home, /错误日志/);
   assert.match(home, /数据库暂时不可用/);
   assert.match(home, /页面渲染出错/);
   assert.match(home, /最近 24 小时聚合/);
@@ -933,4 +933,29 @@ test('CSRF：跨站来源与缺失 token 的写请求被拒绝，页面表单自
   const html = await page.text();
   assert.match(html, /<meta name="csrf-token" content="[a-f0-9]{64}">/);
   assert.match(html, /name="_csrf" value="[a-f0-9]{64}"/);
+});
+
+test('首页：开源链接、数据库标识与日常/错误双栏日志', async () => {
+  const page = await api('/');
+  assert.equal(page.status, 200);
+  const html = await page.text();
+
+  assert.match(html, /github\.com\/mcsc2009\/newikidot/);
+  assert.match(html, /Apache-2\.0/);
+  assert.match(html, /日常日志/);
+  assert.match(html, /错误日志/);
+  assert.match(html, /Hono \+ SQLite/);
+  assert.ok(!html.includes('Hono + libSQL'));
+
+  const res = await api('/api/public-activity');
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ok, true);
+  assert.ok(Array.isArray(data.events));
+  assert.ok(data.events.length > 0);
+  for (const event of data.events) {
+    assert.ok(event.description);
+    assert.ok(event.created_at);
+    assert.ok(!event.title.includes('@'));
+  }
 });

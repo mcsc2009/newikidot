@@ -9,6 +9,7 @@ import { rateLimit } from './lib/ratelimit.js';
 import { sanitizeCustomCss } from './lib/css.js';
 import { ensureCsrfToken, isUnsafeMethod, verifyCsrf } from './lib/csrf.js';
 import { PUBLIC_ERROR_WINDOW_HOURS, recentErrors, recordError } from './lib/error-log.js';
+import { PUBLIC_ACTIVITY_WINDOW_HOURS, recentActivity } from './lib/activity-log.js';
 import { layout, statusView } from './views/layout.js';
 import authRoutes from './routes/auth.js';
 import siteRoutes from './routes/sites.js';
@@ -148,6 +149,19 @@ export function createApp({ serveStatic } = {}) {
       });
     } catch (error) {
       return c.json({ ok: false, errors: [], error: '日志暂时不可用' }, 503);
+    }
+  });
+
+  app.use('/api/public-activity', rateLimit({ name: 'public-activity', limit: 60, windowMs: 60_000 }));
+  app.get('/api/public-activity', async (c) => {
+    try {
+      return c.json({
+        ok: true,
+        window_hours: PUBLIC_ACTIVITY_WINDOW_HOURS,
+        events: await recentActivity(12),
+      });
+    } catch (error) {
+      return c.json({ ok: false, events: [], error: '日志暂时不可用' }, 503);
     }
   });
 

@@ -71,6 +71,9 @@ export const db = hasD1
   ? createD1Client()
   : createClient(authToken ? { url, authToken } : { url });
 
+// 页脚展示实际使用的数据库，避免把 D1 / Turso 误写成 SQLite。
+export const DB_LABEL = hasD1 ? 'Cloudflare D1' : authToken ? 'Turso / libSQL' : 'SQLite';
+
 export async function one(sql, args = []) {
   const rs = await db.execute({ sql, args });
   return rs.rows[0] || null;

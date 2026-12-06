@@ -11,6 +11,7 @@ export function homeView({
   randomSite = null,
   error = null,
   errors = [],
+  activity = [],
 }) {
   const errorHtml = error ? `<p class="form-error">${escapeHtml(error)}</p>` : '';
 
@@ -59,6 +60,19 @@ export function homeView({
         )
         .join('')
     : '<li class="empty">最近 24 小时没有记录到错误，服务正在监控中。</li>';
+
+  const activityItems = activity.length
+    ? activity
+        .map(
+          (entry) => `<li>
+    <span class="log-time">${escapeHtml(entry.created_at)}</span>
+    <span class="log-scope">${escapeHtml(entry.site_slug ? `/${entry.site_slug}` : '全站')}</span>
+    <span class="log-kind log-activity">${escapeHtml(entry.description)}</span>
+    <span class="log-path">${escapeHtml(entry.title)}</span>
+  </li>`
+        )
+        .join('')
+    : '<li class="empty">最近 24 小时还没有公开活动。</li>';
 
   const discovery = sites.length
     ? `<section class="discovery">
@@ -114,6 +128,7 @@ export function homeView({
     <span><strong>${siteCount}</strong> 个站点</span>
     <span><strong>${pageCount}</strong> 个页面</span>
   </div>
+  <p class="oss">开源可验证 · <a href="https://github.com/mcsc2009/newikidot" target="_blank" rel="noopener">github.com/mcsc2009/newikidot</a> · <a href="https://github.com/mcsc2009/newikidot/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a></p>
 </section>
 
 <section class="features">
@@ -144,12 +159,24 @@ ${discovery}
 </section>
 
 <section class="public-log" aria-live="polite">
-  <div class="section-head">
-    <h2>运行日志</h2>
-    <span class="meta">最近 24 小时聚合 · 已脱敏 · 每 10 秒刷新</span>
+  <div class="log-columns">
+    <div class="log-panel">
+      <div class="section-head">
+        <h2>日常日志</h2>
+        <span class="meta">最近 24 小时 · 已脱敏 · 每 10 秒刷新</span>
+      </div>
+      <p class="meta">公开服务器正在处理的事：新建站点、编辑页面、重命名、删除与恢复。不含账号、IP、令牌、请求参数或私有页面内容。</p>
+      <ul id="public-activity-log" class="public-log-list">${activityItems}</ul>
+    </div>
+    <div class="log-panel">
+      <div class="section-head">
+        <h2>错误日志</h2>
+        <span class="meta">最近 24 小时聚合 · 已脱敏 · 每 10 秒刷新</span>
+      </div>
+      <p class="meta">公开的是错误类别和发生位置，不包含内部报错原文、账号、邮箱、令牌、密码或请求参数。</p>
+      <ul id="public-error-log" class="public-log-list">${logItems}</ul>
+    </div>
   </div>
-  <p class="meta">公开的是错误类别和发生位置，不包含内部报错原文、账号、邮箱、令牌、密码或请求参数。</p>
-  <ul id="public-error-log" class="public-log-list">${logItems}</ul>
 </section>
 <script src="/public/error-log.js" defer></script>`;
 

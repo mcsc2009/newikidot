@@ -1935,6 +1935,33 @@ select:focus-visible {
   margin-top: 36px;
 }
 
+.log-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+}
+
+.log-panel {
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  .log-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+.oss {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.oss a {
+  color: var(--accent);
+}
+
 .public-log-list {
   list-style: none;
   padding: 0;
@@ -1983,6 +2010,10 @@ select:focus-visible {
   color: var(--danger);
   font-weight: 500;
   word-break: break-word;
+}
+
+.log-kind.log-activity {
+  color: var(--accent);
 }
 
 .log-count {

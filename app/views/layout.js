@@ -1,4 +1,5 @@
 import { escapeHtml } from '../lib/parser/render.js';
+import { DB_LABEL } from '../lib/db.js';
 
 export function layout({ title, body, user = null, site = null }) {
   const crumb = site
@@ -49,7 +50,7 @@ ${siteNav}
 ${body}
   </main>
 </div>
-<footer class="footer">newikidot · Hono + libSQL</footer>
+<footer class="footer">newikidot · Hono + ${DB_LABEL}</footer>
 </body>
 </html>`;
 }

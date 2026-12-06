@@ -12,6 +12,7 @@ import { siteView } from '../views/site.js';
 import { ensureDefaultCategories } from '../lib/forum.js';
 import { sanitizeCustomCss } from '../lib/css.js';
 import { recentErrors } from '../lib/error-log.js';
+import { recentActivity } from '../lib/activity-log.js';
 
 const sites = new Hono();
 
@@ -95,6 +96,7 @@ async function homeData() {
     recentCreated: sites.slice(0, 6),
     randomSite,
     errors: await recentErrors(10),
+    activity: await recentActivity(12),
   };
 }
 
