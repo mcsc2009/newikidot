@@ -2,7 +2,27 @@
   "name": "newikidot",
   "version": "0.1.0",
   "private": true,
+  "description": "Self-hosted wikitext wiki farm with forums, ratings and per-site customization.",
+  "license": "Apache-2.0",
+  "author": "mcsc2009",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mcsc2009/newikidot.git"
+  },
+  "homepage": "https://github.com/mcsc2009/newikidot#readme",
+  "bugs": {
+    "url": "https://github.com/mcsc2009/newikidot/issues"
+  },
+  "keywords": [
+    "wiki",
+    "wikitext",
+    "hono",
+    "libsql",
+    "turso",
+    "cloudflare-d1",
+    "self-hosted"
+  ],
   "scripts": {
     "dev": "node adapters/node.js",
     "start": "node adapters/node.js",
