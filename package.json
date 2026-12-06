@@ -1,0 +1,23 @@
+{
+  "name": "newikidot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node adapters/node.js",
+    "start": "node adapters/node.js",
+    "setup": "node scripts/setup.mjs",
+    "build": "node scripts/setup.mjs --no-start",
+    "migrate": "node scripts/migrate.js",
+    "promote-admin": "node scripts/promote-admin.mjs",
+    "test": "node --test test/features.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "hono": "^4",
+    "@hono/node-server": "^1",
+    "@libsql/client": "^0.14"
+  }
+}

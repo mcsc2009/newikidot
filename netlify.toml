@@ -1,0 +1,19 @@
+[build]
+  command = "npm install && npm run migrate"
+  publish = "public"
+
+[functions]
+  directory = "adapters"
+  node_bundler = "esbuild"
+
+# 静态资源交给 CDN
+[[redirects]]
+  from = "/public/*"
+  to = "/:splat"
+  status = 200
+
+# 其余全部进 catch-all function
+[[redirects]]
+  from = "/*"
+  to = "/.netlify/functions/netlify"
+  status = 200

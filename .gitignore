@@ -1,0 +1,28 @@
+# 依赖与本地数据库
+node_modules/
+local.db
+local.db-*
+*.db
+*.db-*
+
+# 凭据与部署配置
+.env
+.env.*
+!.env.example
+execution-config.json
+
+# 构建与工具产物
+dist/
+out/
+.wrangler/
+.netlify/
+.uploads/
+coverage/
+*.log
+
+# 宣传物料（不随仓库分发）
+promo-video/
+
+# 系统文件
+.DS_Store
+Thumbs.db
