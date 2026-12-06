@@ -6,6 +6,9 @@ import { one, run } from './db.js';
 const scrypt = promisify(_scrypt);
 
 const KEY_LEN = 64;
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const HASH_PREFIX = 'scrypt$v1$';
+export const MAX_PASSWORD_LENGTH = 72;
 const SESSION_TTL_DAYS = 30;
 const COOKIE_NAME = 'sid';
 const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
@@ -16,14 +19,16 @@ export function sha256(value) {
 
 export async function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
-  const derived = await scrypt(password, salt, KEY_LEN);
-  return `${salt}:${derived.toString('hex')}`;
+  const derived = await scrypt(password, salt, KEY_LEN, SCRYPT_PARAMS);
+  return `${HASH_PREFIX}${salt}:${derived.toString('hex')}`;
 }
 
 export async function verifyPassword(password, stored) {
-  const [salt, hash] = String(stored).split(':');
+  const value = String(stored);
+  const body = value.startsWith(HASH_PREFIX) ? value.slice(HASH_PREFIX.length) : value;
+  const [salt, hash] = body.split(':');
   if (!salt || !hash) return false;
-  const derived = await scrypt(password, salt, KEY_LEN);
+  const derived = await scrypt(password, salt, KEY_LEN, SCRYPT_PARAMS);
   const expected = Buffer.from(hash, 'hex');
   if (expected.length !== derived.length) return false;
   return timingSafeEqual(derived, expected);
@@ -44,8 +49,12 @@ export function validateEmail(email) {
 }
 
 export function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 8 || password.length > 200) {
-    return '密码长度需为 8-200 位';
+  if (
+    typeof password !== 'string' ||
+    password.length < 8 ||
+    password.length > MAX_PASSWORD_LENGTH
+  ) {
+    return `密码长度需为 8-${MAX_PASSWORD_LENGTH} 位`;
   }
   return null;
 }

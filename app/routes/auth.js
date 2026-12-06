@@ -7,6 +7,7 @@ import {
   destroySession,
   validateUsername,
   validatePassword,
+  MAX_PASSWORD_LENGTH,
 } from '../lib/auth.js';
 import {
   generateSecret,
@@ -216,6 +217,11 @@ auth.post('/api/auth/login', async (c) => {
     return loginError(`尝试次数过多，请 ${LOCK_MINUTES} 分钟后再试`, 429);
   }
 
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    await recordFailure(user);
+    return loginError('用户名、密码或动态码不正确');
+  }
+
   if (!(await verifyPassword(password, user.password_hash))) {
     await recordFailure(user);
     return loginError('用户名、密码或动态码不正确');
@@ -320,7 +326,11 @@ auth.post('/api/account/delete', async (c) => {
   }
 
   const full = await one('SELECT * FROM users WHERE id = ?', [user.id]);
-  if (!full || !(await verifyPassword(password, full.password_hash))) {
+  if (
+    !full ||
+    password.length > MAX_PASSWORD_LENGTH ||
+    !(await verifyPassword(password, full.password_hash))
+  ) {
     return fail('密码或动态码不正确');
   }
 

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { splitSqlStatements } from '../scripts/sql-split.js';
 import { clientIp } from '../app/lib/ratelimit.js';
 import { resolveDbTarget } from '../app/lib/db-target.js';
@@ -1088,4 +1088,34 @@ INSERT INTO a VALUES ('ok');
   assert.match(parts[1], /^CREATE TRIGGER t/);
   assert.match(parts[1], /END$/);
   assert.equal(parts[2], "INSERT INTO a VALUES ('ok')");
+});
+
+test('密码哈希：显式 scrypt 参数、版本前缀与旧格式兼容', async () => {
+  const { hashPassword, verifyPassword, validatePassword, MAX_PASSWORD_LENGTH } =
+    await import('../app/lib/auth.js');
+
+  assert.equal(MAX_PASSWORD_LENGTH, 72);
+
+  const stored = await hashPassword('correct horse battery');
+  assert.match(stored, /^scrypt\$v1\$[0-9a-f]{32}:[0-9a-f]{128}$/);
+  assert.equal(await verifyPassword('correct horse battery', stored), true);
+  assert.equal(await verifyPassword('wrong password', stored), false);
+
+  const salt = '00112233445566778899aabbccddeeff';
+  const derived = scryptSync('legacy-pass', salt, 64, {
+    N: 16384,
+    r: 8,
+    p: 1,
+    maxmem: 64 * 1024 * 1024,
+  });
+  assert.equal(await verifyPassword('legacy-pass', `${salt}:${derived.toString('hex')}`), true);
+
+  assert.equal(validatePassword('a'.repeat(72)), null);
+  assert.equal(validatePassword('a'.repeat(73)), '密码长度需为 8-72 位');
+
+  const res = await api('/api/auth/login', {
+    method: 'POST',
+    body: { username: 'owner', password: 'x'.repeat(73), code: '000000' },
+  });
+  assert.equal(res.status, 401, '超长密码应在 scrypt 之前被拒绝');
 });
